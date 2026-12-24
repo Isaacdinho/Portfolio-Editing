@@ -1,29 +1,227 @@
-import {shell,el,button} from './secret-ui.js?v=5';
-import {createRun,stepRun,hazards,WIDTH,FLOOR,DURATION} from './runner-engine.js?v=1';
+import {shell,el,button,action,icon,reduced} from './secret-ui.js?v=40';
+import {createRun,stepRun,hazards,WIDTH,FLOOR,DURATION} from './runner-engine.js?v=40';
+
+// The skyline is painted once. Three planes slide past at different depths.
+function harbour(width){
+  const layer=()=>{const c=document.createElement('canvas');c.width=width;c.height=350;return c};
+  const sky=layer(),distant=layer(),near=layer();
+  let seed=183;
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  const pen=sky.getContext('2d'),fill=pen.createLinearGradient(0,0,0,270);
+  for(const [at,color] of [[0,'#0c1235'],[.42,'#39379e'],[.74,'#9763ca'],[1,'#ed96c4']])fill.addColorStop(at,color);
+  pen.fillStyle=fill;pen.fillRect(0,0,width,350);
+  const mx=width*.68,my=89;
+  const halo=pen.createRadialGradient(mx,my,32,mx,my,148);
+  halo.addColorStop(0,'#cfd8ff5c');halo.addColorStop(1,'#a2b8ff00');
+  pen.fillStyle=halo;pen.fillRect(0,0,width,260);
+  for(let i=0;i<180;i++){
+    pen.fillStyle='rgba(218,227,255,'+(random()*.72+.24)+')';
+    const x=Math.floor(random()*width),y=Math.floor(random()*173);
+    pen.fillRect(x,y,1.65,1.65);
+    if(i%23===0){pen.fillRect(x-2,y,6,1);pen.fillRect(x,y-2,1,6)}
+  }
+  pen.fillStyle='#e3e4ff';pen.beginPath();pen.arc(mx,my,36,0,Math.PI*2);pen.fill();
+  pen.fillStyle='#a9b0ff54';
+  for(let i=0;i<8;i++)pen.fillRect(mx+random()*33-21,my+random()*36-22,random()*8+3,4);
+  for(let i=0;i<48;i++){
+    pen.fillStyle=i%3?'#eebafa2d':'#aeb3ff30';
+    pen.fillRect(random()*width,104+random()*100,random()*95+12,1+random()*4);
+  }
+  const water=pen.createLinearGradient(0,218,0,292);
+  water.addColorStop(0,'#6a5eb2');water.addColorStop(1,'#111e54');
+  pen.fillStyle=water;pen.fillRect(0,218,width,80);
+  for(let i=0;i<245;i++){
+    pen.fillStyle=i%3?'#beb7ff30':'#2027696a';
+    pen.fillRect(random()*width,220+random()*65,4+random()*51,1+random()*2);
+  }
+  for(let i=0;i<65;i++){
+    pen.fillStyle='#ffe3f683';pen.fillRect(mx-45+random()*55,220+random()*45,8+random()*47,1);
+  }
+  for(const [canvas,deep] of [[distant,true],[near,false]]){
+    const c=canvas.getContext('2d');
+    for(let x=-2;x<width;){
+      const w=Math.floor(11+random()*(deep?32:49)),h=Math.floor(13+random()*(deep?64:38));
+      const y=218-h;
+      c.fillStyle=deep?'#4d4684':'#232555';c.fillRect(x,y,w,h);
+      c.fillRect(x+w*.28,y-6,w*.4,7);
+      if(random()>.66){c.fillRect(x+w*.4,y-22,2,18);c.fillStyle='#ffabbf';c.fillRect(x+w*.4,y-23,2,3)}
+      c.fillStyle=deep?'#9b90cd':'#e8c4ff';
+      for(let u=x+5;u<x+w-3;u+=8)for(let j=y+6;j<216;j+=9)if(random()>.54)c.fillRect(u,j,3,3);
+      x+=w-1;
+    }
+    if(!deep){
+      c.fillStyle='#171d46';c.fillRect(0,215,width,7);
+      for(let i=0;i<48;i++){
+        const x=random()*width;
+        c.fillStyle=i%2?'#ffdae288':'#74eaff8f';c.fillRect(x,217,4,3);
+        for(let j=0;j<7;j++)c.fillRect(x+random()*9-4,224+random()*24,6,1);
+      }
+    }
+  }
+  const c=near.getContext('2d');
+  // Curved sail and twin masts on the harbour.
+  c.save();c.translate(Math.floor(width*.40),219);
+  function sail(color,w,fn){
+    c.beginPath();fn();c.strokeStyle=color;c.lineWidth=w;c.stroke();
+  }
+  sail('#222052',9,()=>{c.moveTo(-10,0);c.lineTo(0,-145);c.lineTo(9,0);c.moveTo(-14,-129);c.quadraticCurveTo(82,-90,-5,-1)});
+  sail('#d2ccff',3,()=>{c.moveTo(-12,0);c.lineTo(0,-157);c.lineTo(7,0);c.moveTo(-14,-129);c.quadraticCurveTo(77,-90,-5,-1)});
+  for(let k=0;k<4;k++)sail('#aea1ff',1.5,()=>{c.moveTo(-4,-109+k*24);c.lineTo(24,-95+k*14);c.lineTo(0,-83+k*24)});
+  for(let k=0;k<3;k++){c.fillStyle='#e3e0ff';c.fillRect(-15-k,-125+k*7,30+k*5,4)}
+  c.fillStyle='#ff7bb7';c.fillRect(-1,-160,3,5);
+  c.restore();
+  return [sky,distant,near];
+}
+
+function paint(canvas){
+  const w=canvas.width/2,c=canvas.getContext('2d'),[sky,far,near]=harbour(w);
+  c.scale(2,2);c.imageSmoothingEnabled=false;
+  const reducedScene=reduced();
+  function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+  const type=(text,x,y,size,col='#fff')=>{
+    c.fillStyle=col;c.font='620 '+size+'px Outfit, sans-serif';c.textAlign='center';c.fillText(text,x,y);
+  };
+  function disk(s){
+    const h=s.duck?24:54,x=130,y=FLOOR-s.y-h;
+    const k=Math.sin(s.distance/15),feet=s.y||s.duck?0:Math.round(k*5);
+    c.save();c.translate(x+22,y+h/2);if(!reducedScene)c.rotate(s.y?Math.max(-.31,Math.min(.29,-s.velocity*.00059)):s.duck?-.08:.045);
+    c.translate(-22,-h/2);c.scale(1,h/54);
+    rect(-3,0,50,45,'#101b4a');
+    rect(0,2,44,42,s.invulnerable?'#fbadd5':'#a4b6ff');rect(3,4,38,37,'#7793ff');
+    rect(7,1,28,17,'#111f55');rect(21,2,12,14,'#cddeff');rect(25,3,5,12,'#5372ab');
+    rect(5,22,34,18,'#eaefff');rect(21,26,4,8,'#111b43');rect(31,26,4,8,'#111b43');
+    rect(18,35,17,2,'#eab1c9');rect(0,41,44,3,'#4859b2');
+    rect(8+feet,44,7,9,'#ada2ff');rect(28-feet,44,7,9,'#ada2ff');
+    rect(7+feet,50,14,4,'#eaf7ff');rect(27-feet,50,14,4,'#eaf7ff');c.restore();
+  }
+  return (s,paused=false)=>{
+    const d=reducedScene?0:s.distance;
+    c.drawImage(sky,0,0);
+    for(const [image,r] of [[far,.032],[near,.114]]){
+      const offset=-Math.round(d*r)%w;
+      c.drawImage(image,offset,0);c.drawImage(image,offset+w,0);
+    }
+    rect(0,268,w,4,'#252753');
+    for(let x=-Math.round(d*.47)%110;x<w;x+=110)rect(x,268,6,24,'#202152');
+    rect(0,FLOOR,w,58,'#0c1437');rect(0,FLOOR,w,3,'#b8bcff');rect(0,FLOOR+4,w,9,'#363587');
+    for(let x=-Math.round(d)%57;x<w;x+=57){
+      rect(x,FLOOR+17,33,15,'#1d2a56');rect(x,FLOOR+18,33,3,'#5b61ae');
+      rect(x+6,FLOOR+41,24,2,'#697cd5');
+    }
+    rect(123,FLOOR-1,53,4,'#090d2caa');
+    if(s.y>0)for(let i=1;i<=4;i++)rect(130-12*i,FLOOR-s.y-18-4*i,9,3,'#bdc8ff99');
+    disk(s);
+    for(const o of s.obstacles){
+      const h=hazards[o.type],x=Math.round(o.x),y=FLOOR-h.height-h.offset;
+      if(x>w+5)continue;
+      c.globalAlpha=o.hit?.3:1;
+      rect(x,y,h.width,h.height,h.color);rect(x+3,y+3,h.width-6,h.height-6,'#191438');
+      const mid=x+h.width*.5,sync=o.type==='sync';
+      type(sync?'Audio sync':o.type==='codec'?'Codec':'Render',mid,y+(sync?24:20),15,h.color);
+      if(!sync)type(o.type==='codec'?'missing':'error',mid,y+39,15,h.color);
+      rect(mid-43,y-36,86,28,'#0d112eed');type(sync?'↓ Duck':'↑ Jump',mid,y-16,18);
+      c.globalAlpha=1;
+    }
+    if(s.flash&&!reducedScene)rect(0,0,w,350,'#ee6a9733');
+    if(paused){rect(0,0,w,350,'#0b112dbb');type('Export paused',w/2,183,32)}
+  };
+}
 
 export function open(onClose){
- const ui=shell('ICB Media Encoder — secret export',onClose);ui.d.classList.add('runner-shell');
- const window=el('section','encoder-window');ui.body.append(window);const top=el('div','encoder-top');top.append(el('span','encoder-icon','ICB'),el('span','','MEDIA ENCODER'),el('span','encoder-version','AFTER HOURS / BUILD 1986'));window.append(top);
- const tabs=el('div','encoder-tabs');tabs.append(el('span','selected','Queue'),el('span','','Encoding log'),el('span','','System status'));window.append(tabs);
- const file=el('div','encoder-file');file.append(el('span','encoder-file-icon','▤'),el('div'));file.lastChild.append(el('strong','','secret_after_hours_FINAL_v09.mp4'),el('p','secret-muted','H.264 · 1920 × 1080 · Match source / High bitrate'));const badge=el('span','encoder-state','QUEUED');file.append(badge);window.append(file);
- const content=el('div','encoder-content');window.append(content);let state=null,frame=0,last=0,closed=false,paused=false,jump=false,duck=false,keys=new Set(),canvas,ctx,progress,status,hud,pause,clock;
- const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
- const handlerController=new AbortController();
- function intro(){content.replaceChildren();const headline=el('div','encoder-intro');headline.append(el('p','secret-kicker','ESTIMATED TIME REMAINING'),el('div','encoder-eta','99:59:59'),el('h1','','We’ll be here all night.'),el('p','secret-muted','One floppy disk. A timeline full of problems. Your export is waiting for a little hands-on acceleration.'));const action=button('Enable accelerated rendering →',start,'primary');headline.append(action,el('p','runner-instructions','↑ / Space to jump · ↓ to duck · Three recovery attempts'));content.append(headline);}
- function start(){cancelAnimationFrame(frame);state=createRun();paused=false;jump=duck=false;keys.clear();badge.textContent='ENCODING';badge.className='encoder-state encoding';content.replaceChildren();const bar=el('div','runner-progress');progress=el('progress');progress.max=100;progress.value=0;progress.setAttribute('aria-label','Export progress');hud=el('span','','0%');bar.append(progress,hud);canvas=el('canvas','runner-canvas');canvas.width=matchMedia('(max-width:650px)').matches?640:WIDTH;canvas.height=350;canvas.tabIndex=0;canvas.setAttribute('aria-label','Floppy disk runner. Space or Up jumps. Hold Down to duck audio sync warnings.');ctx=canvas.getContext('2d');clock=el('div','runner-meta');status=el('p','secret-live','Jump the render errors. Duck the audio warnings. Keep this export alive.');status.setAttribute('role','status');const actions=el('div','secret-actions');pause=button('Pause',()=>{if(state.status!=='running')return;paused=!paused;pause.textContent=paused?'Resume':'Pause';if(!paused){canvas.focus({preventScroll:true});last=performance.now();}});actions.append(pause,button('Restart export',start));const touch=el('div','runner-touch');const jb=button('↑ JUMP',()=>{jump=true;});const db=button('↓ HOLD TO DUCK',()=>{});db.addEventListener('pointerdown',e=>{e.preventDefault();db.setPointerCapture(e.pointerId);duck=true;});['pointerup','pointercancel','lostpointercapture'].forEach(type=>db.addEventListener(type,()=>duck=false));db.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();duck=true;}});db.addEventListener('keyup',()=>duck=false);db.addEventListener('blur',()=>duck=false);touch.append(jb,db);content.append(bar,canvas,clock,status,touch,actions,el('p','runner-instructions','↑ / Space: jump · hold ↓: duck · P: pause · Escape: return'));ui.d.scrollTop=0;canvas.focus({preventScroll:true});last=performance.now();frame=requestAnimationFrame(tick);}
- function finish(){cancelAnimationFrame(frame);const won=state.status==='complete';badge.textContent=won?'DONE':'FAILED';badge.className='encoder-state '+(won?'complete':'failed');content.replaceChildren();const result=el('div','encoder-result');result.append(el('div','export-result-icon',won?'✓':'!'),el('p','secret-kicker',won?'STATUS / SUCCESS':'STATUS / ENCODING FAILED'),el('h1','',won?'Export complete.':'Render failed.'),el('p','',won?'secret_after_hours_FINAL_v09.mp4':"The timeline fought back. Your export didn’t make it."));const details=el('dl','export-details');for(const [term,value]of won?[['Progress','100%'],['Elapsed time',Math.round(state.time)+' seconds'],['Output','Secret unlocked. Sanity mostly intact.']]:[['Progress',Math.floor(state.time/DURATION*100)+'%'],['Error','Three unrecoverable timeline faults'],['Recovery','Re-queue and try again']])details.append(el('dt','',term),el('dd','',value));result.append(details);const actions=el('div','secret-actions');actions.append(button(won?'Return to Portfolio ↗':'Retry accelerated export',won?ui.close:start,'primary'),button(won?'Re-queue export':'Return to Portfolio ↗',won?start:ui.close));result.append(actions);content.append(result);result.setAttribute('role','status');actions.querySelector('button').focus();}
- function draw(){
-  ctx.fillStyle='#0c1423';ctx.fillRect(0,0,WIDTH,350);ctx.imageSmoothingEnabled=false;
-  ctx.strokeStyle='#1c2b42';ctx.lineWidth=1;for(let x=-(reduced?0:state.distance*.15)%48;x<WIDTH;x+=48){ctx.beginPath();ctx.moveTo(x,35);ctx.lineTo(x,FLOOR);ctx.stroke();}for(let y=52;y<FLOOR;y+=48){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(WIDTH,y);ctx.stroke();}
-  ctx.fillStyle='#172940';ctx.fillRect(0,FLOOR,WIDTH,58);ctx.fillStyle='#91cbd8';ctx.fillRect(0,FLOOR,WIDTH,2);ctx.fillStyle='#28425c';for(let x=-(reduced?0:state.distance)%70;x<WIDTH;x+=70)ctx.fillRect(x,FLOOR+23,36,3);
-  ctx.font='12px monospace';ctx.textAlign='left';ctx.fillStyle='#7791ad';ctx.fillText('SEQUENCE: EDITOR’S WORST NIGHTMARE',20,25);ctx.textAlign='right';ctx.fillText('RENDER SPEED '+(state.speed/250).toFixed(2)+'×',canvas.width-20,25);
-  for(const o of state.obstacles){const h=hazards[o.type],y=FLOOR-h.height-h.offset;ctx.globalAlpha=o.hit?.35:1;ctx.fillStyle=h.color;ctx.fillRect(o.x,y,h.width,h.height);ctx.fillStyle='#171e30';ctx.fillRect(o.x+3,y+3,h.width-6,h.height-6);ctx.fillStyle=h.color;ctx.font='bold 11px monospace';ctx.textAlign='center';const words=h.label.split(' ');if(o.type==='sync'){ctx.fillText('AUDIO OUT',o.x+h.width/2,y+15);ctx.fillText('OF SYNC',o.x+h.width/2,y+29);}else{ctx.fillText(words[0],o.x+h.width/2,y+21);ctx.fillText(words.slice(1).join(' '),o.x+h.width/2,y+36);}ctx.font='10px monospace';ctx.fillText(h.hint==='DUCK'?'↓ DUCK':'↑ JUMP',o.x+h.width/2,y-10);ctx.globalAlpha=1;}
-  const height=state.duck?24:54,py=FLOOR-state.y-height;ctx.fillStyle=state.invulnerable>0?'#f7d59a':'#9bbbe1';ctx.fillRect(130,py,44,height);ctx.fillStyle='#1f344f';ctx.fillRect(134,py+3,27,Math.max(5,height*.35));ctx.fillStyle='#d5e5f4';ctx.fillRect(150,py+4,7,Math.max(3,height*.27));ctx.fillStyle='#e5edf5';ctx.fillRect(135,py+height*.52,34,height*.4);ctx.fillStyle='#496a8d';ctx.fillRect(140,py+height*.62,21,2);ctx.fillRect(140,py+height*.73,15,2);
-  if(state.flash&&!reduced){ctx.fillStyle='#e36a8c18';ctx.fillRect(0,0,WIDTH,350);}if(paused){ctx.fillStyle='#0c1423db';ctx.fillRect(0,0,WIDTH,350);ctx.fillStyle='#dce8f5';ctx.textAlign='center';ctx.font='24px monospace';ctx.fillText('ENCODING PAUSED',canvas.width/2,170);}
- }
- function tick(now){if(closed)return;const dt=(now-last)/1000;last=now;const oldLives=state.lives;if(!paused){stepRun(state,dt,{jump,duck:duck||keys.has('ArrowDown')||keys.has('s')});jump=false;}if(state.lives<oldLives)status.textContent='Render fault recovered. '+state.lives+' recovery attempt'+(state.lives===1?'':'s')+' remaining.';const percent=Math.floor(state.time/DURATION*100);if(progress.value!==percent){progress.value=percent;hud.textContent=percent+'%';}const info='RECOVERY '+('● '.repeat(state.lives))+('○ '.repeat(3-state.lives))+' / '+(state.speed/250).toFixed(2)+'× ACCELERATION';if(clock.textContent!==info)clock.textContent=info;draw();if(state.status!=='running'){finish();return;}frame=requestAnimationFrame(tick);}
- function keydown(e){if(!state||state.status!=='running'||e.target.closest('button,input,textarea'))return;if([' ','ArrowUp','w'].includes(e.key)){e.preventDefault();if(!e.repeat)jump=true;}if(['ArrowDown','s'].includes(e.key)){e.preventDefault();keys.add(e.key);}if(e.key.toLowerCase()==='p'){e.preventDefault();pause.click();}}
- const keyup=e=>keys.delete(e.key);const blur=()=>{keys.clear();duck=jump=false;if(state?.status==='running'){paused=true;pause.textContent='Resume';}};
- globalThis.addEventListener('keydown',keydown,{signal:handlerController.signal});globalThis.addEventListener('keyup',keyup,{signal:handlerController.signal});globalThis.addEventListener('blur',blur,{signal:handlerController.signal});document.addEventListener('visibilitychange',()=>{if(document.hidden)blur();},{signal:handlerController.signal});
- ui.cleanup.push(()=>{closed=true;cancelAnimationFrame(frame);handlerController.abort();});intro();
+  const ui=shell('Export Run',onClose,'runner-shell'),{signal}=ui;
+  const card=el('section','encoder-window');
+  const title=el('header','encoder-title'),name=el('div');
+  name.append(el('p','secret-kicker','Media encoder'),el('h1','','Export run'));
+  const file=el('div','encoder-file'),fileInfo=el('div');
+  fileInfo.append(el('strong','','After hours.mp4'),el('span','','H.264 · 1080p'));
+  file.append(icon('film'),fileInfo);
+  title.append(name,file);
+  const hud=el('div','runner-hud'),progress=el('progress'),pct=el('strong','','0%'),hearts=el('span','hearts');
+  progress.max=100;progress.value=0;progress.setAttribute('aria-label','Export progress');
+  hud.append(el('span','','Export'),progress,pct,hearts);
+  const screen=el('div','runner-screen'),canvas=el('canvas','runner-canvas');
+  canvas.width=(matchMedia('(max-width:680px)').matches?640:WIDTH)*2;canvas.height=700;
+  canvas.tabIndex=0;canvas.setAttribute('aria-label','Export run. Jump over errors and duck under audio warnings.');
+  screen.append(canvas);
+  const bottom=el('div','encoder-content'),actions=el('div','secret-actions');
+  const desc=el('div','runner-description'),status=el('p','secret-live'),details=el('p','secret-muted');
+  status.setAttribute('role','status');desc.append(status,details);bottom.append(desc,actions);
+  const touch=el('div','runner-touch');
+  const phone=matchMedia('(pointer:coarse),(max-width:760px)').matches;
+  const jumpPad=button('↑  Jump',()=>{}),duckPad=button('↓  Hold to duck',()=>{});
+  touch.append(jumpPad,duckPad);touch.hidden=true;
+  card.append(title,hud,screen,touch,bottom);ui.body.append(card);
+  const draw=paint(canvas),store='icb-export-best';
+  let state=createRun(),running=false,paused=false,jump=false,duck=false,last=0,frame=0,best=0;
+  try{best=Math.max(0,Math.min(100,Number(localStorage.getItem(store))||0))}catch{}
+  const keys=new Set();
+  const start=action('Start export',begin,'play');
+  const pause=button('Pause',()=>toggle(!paused)),restart=action('Restart',begin,'again','');
+  function updateHud(){
+    const percent=Math.floor(state.time/DURATION*100);
+    progress.value=percent;pct.textContent=percent+'%';
+    hearts.textContent='♥'.repeat(state.lives)+'♡'.repeat(3-state.lives);
+    hearts.setAttribute('aria-label',state.lives+' lives remaining');
+  }
+  function instructions(){
+    details.textContent=phone?'Tap Jump or hold Duck when the warning appears.':'Space or ↑ to jump  ·  Hold ↓ to duck  ·  P to pause';
+  }
+  function begin(){
+    if(signal.aborted)return;
+    cancelAnimationFrame(frame);
+    state=createRun();running=true;paused=jump=duck=false;keys.clear();last=performance.now();
+    status.textContent='Jump over errors. Duck under audio warnings.';
+    instructions();pause.textContent='Pause';actions.replaceChildren(pause,restart);actions.classList.remove('encoder-intro');
+    card.classList.add('encoding');touch.hidden=!phone;updateHud();canvas.focus({preventScroll:true});
+    if(touch.getBoundingClientRect().bottom>innerHeight)touch.scrollIntoView({block:'nearest'});
+    frame=requestAnimationFrame(tick);
+  }
+  function toggle(value){
+    if(!running||value===paused||signal.aborted)return;
+    paused=value;jump=duck=false;keys.clear();
+    pause.textContent=paused?'Resume':'Pause';
+    if(paused){cancelAnimationFrame(frame);draw(state,true)}
+    else{last=performance.now();canvas.focus({preventScroll:true});frame=requestAnimationFrame(tick)}
+  }
+  function tick(now){
+    if(!running||paused||signal.aborted)return;
+    const lives=state.lives;
+    const percent=Math.floor(state.time/DURATION*100);
+    stepRun(state,(now-last)/1000,{jump,duck:duck||keys.has('ArrowDown')||keys.has('s')});
+    last=now;jump=false;
+    if(state.lives!==lives)status.textContent='Render fault. '+state.lives+(state.lives===1?' life':' lives')+' left.';
+    if(lives!==state.lives||Math.floor(state.time/DURATION*100)!==percent)updateHud();
+    draw(state);
+    if(state.status!=='running'){finish();return}
+    frame=requestAnimationFrame(tick);
+  }
+  function finish(){
+    running=false;keys.clear();touch.hidden=true;card.classList.remove('encoding');
+    const won=state.status==='complete';
+    best=Math.max(best,Math.floor(state.time/DURATION*100));try{localStorage.setItem(store,String(best))}catch{}
+    status.textContent=won?'Export complete. You made it through the night!':'The export stopped at '+pct.textContent;
+    details.textContent='Personal best on this device · '+best+'%';
+    const retry=action(won?'Run again':'Try again',begin,'again');actions.replaceChildren(retry);retry.focus({preventScroll:true});
+  }
+  jumpPad.addEventListener('pointerdown',e=>{e.preventDefault();if(!paused)jump=true});
+  jumpPad.addEventListener('click',e=>{if(e.detail===0&&!paused)jump=true});
+  duckPad.addEventListener('pointerdown',e=>{e.preventDefault();duckPad.setPointerCapture(e.pointerId);if(!paused)duck=true});
+  for(const name of ['pointerup','pointercancel','lostpointercapture','blur'])duckPad.addEventListener(name,()=>duck=false);
+  duckPad.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();duck=true}});
+  duckPad.addEventListener('keyup',()=>duck=false);
+  ui.d.addEventListener('keydown',e=>{
+    if(!running)return;
+    if(e.key.toLowerCase()==='p'&&!e.repeat){e.preventDefault();toggle(!paused);return}
+    if(paused||e.target.closest('button,input'))return;
+    if([' ','ArrowUp','w'].includes(e.key)){e.preventDefault();if(!e.repeat)jump=true}
+    if(['ArrowDown','s'].includes(e.key)){e.preventDefault();keys.add(e.key)}
+  },{signal});
+  window.addEventListener('keyup',e=>keys.delete(e.key),{signal});
+  window.addEventListener('blur',()=>toggle(true),{signal});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)toggle(true)},{signal});
+  ui.cleanup.push(()=>{running=false;cancelAnimationFrame(frame)});
+  actions.classList.add('encoder-intro');actions.append(start);
+  status.textContent='One floppy disk. Three lives. Finish the export.';
+  details.textContent='Jump over render errors and duck under audio warnings.'+(best?' Best run · '+best+'%':'');
+  updateHud();draw(state);
 }

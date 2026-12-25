@@ -103,11 +103,16 @@
  }
  function update(scrollY,actual=scrollY){
    const on=seq.active;
-   const t=on?clamp((scrollY-start)/(stop-start-seq.inset)):1;
-   const enter=clamp((scrollY-start+vh)/vh);
-   field.active=on&&scrollY>=Math.max(seq.handoff,start-vh-120)&&scrollY<stop+20;
+   const begin=Math.max(seq.handoff,start-vh-120);
+   field.active=on&&scrollY>=begin&&scrollY<stop+20;
+   // Park on the same two boundary poses in either direction, keeping
+   // portrait transforms out of the opening reel's scroll updates.
+   if(scrollY<begin)scrollY=actual=begin;
+   if(scrollY>=stop+20)scrollY=actual=stop+20;
    if(prev===scrollY)return;
    prev=scrollY;
+   const t=on?clamp((scrollY-start)/(stop-start-seq.inset)):1;
+   const enter=clamp((scrollY-start+vh)/vh);
    const align=ease(.259,.685,t);
    const appear=ramp(.597,.769,t);
    const release=ramp(.733,.954,t);
@@ -122,7 +127,7 @@
    baseOffset=mix(scrollOffset,0,ramp(.222,.664,t));
    if(!on||t>=.664||scrollY<start-vh){manual=null;stopGlide()}
    field.offset=adjusted(baseOffset);
-   grip.hidden=!on||t>.26;
+   if(grip.hidden!==(!on||t>.26))grip.hidden=!on||t>.26;
    if(!grip.hidden)announce();
    field.curve=(1-ramp(.34,.764,t))*(1.16-.18*center);
    field.spin=mix(-.208,.078,center)*(1-align)-.106*Math.sin(align*Math.PI);

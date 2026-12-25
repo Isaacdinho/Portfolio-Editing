@@ -9,6 +9,10 @@ html.camera{scroll-behavior:auto}
 .camera .hero::after,.camera .aura{opacity:var(--at-home,1)}
 .camera .hero::after{opacity:calc(.068 * var(--at-home,1))}
 .camera .film-scene.ready{mask-image:none}
+.projected-print{
+  position:absolute;left:0;top:0;width:1120px;height:630px;max-width:none;
+  z-index:-1;pointer-events:none;visibility:hidden;transform-origin:0 0;border-radius:9px;
+}
 .hero.has-gl>canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 .camera .hero-intro{transform-origin:left center;transform:perspective(1200px) translate3d(calc(-15vw * var(--depart,0)),calc(-4vh * var(--depart,0)),calc(-325px * var(--depart,0))) rotateY(calc(25deg * var(--depart,0)));opacity:calc(1 - var(--depart,0));will-change:transform,opacity}
 .camera .transport{opacity:calc(1 - var(--depart,0));transform:translateY(calc(80px * var(--depart,0)))}
@@ -274,12 +278,23 @@ html[data-travel="back"]::view-transition-group(splice){animation-direction:reve
 }
 html.travelling .project-button,html[data-travel] .project-button{pointer-events:none}
 
+/* The film has its own grain and specular lighting. Keep the static
+   background and moving pixels on separate layers on touch devices. */
+@media(pointer:coarse),(max-width:740px){
+  html.camera:not([data-theme=retro]) .hero::after{display:none}
+  html.camera:not([data-theme=retro]) .mast.compact:not(:has(nav.open)){
+    backdrop-filter:none;
+    background:rgba(8,13,32,calc(.10 + var(--nav-tone,.9) * .91));
+    transition:height .35s var(--ease);
+  }
+  .camera .feature-play{backdrop-filter:none;background:#1117355c}
+}
 /* The same playhead tracks progress beneath the compact navigation. */
 .mast .position{display:none}
 .camera .mast .position{display:block;position:absolute;bottom:-1px;left:0;width:100%;height:2px;pointer-events:none;opacity:0;transition:opacity .24s}
 .camera .mast.compact .position{opacity:.82}
 .camera .mast .position::before{content:"";position:absolute;inset:0;transform-origin:0 50%;background:linear-gradient(90deg,#587aff,#9a89ff);transform:scaleX(var(--page,0))}
-.camera .mast .position::after{content:"";position:absolute;left:clamp(4px,calc(100% * var(--page,0)),100% - 4px);top:50%;width:5px;height:5px;transform:translate(-50%,-50%) rotate(45deg);background:#c7c1ff;box-shadow:0 0 9px 2px #887bff88}
+.camera .mast .position::after{content:"";position:absolute;left:0;top:50%;width:5px;height:5px;transform:translate3d(calc(var(--dot,4px) - 50%),-50%,0) rotate(45deg);background:#c7c1ff;box-shadow:0 0 9px 2px #887bff88}
 .camera .mast:has(nav.open) .position{opacity:0}
 .camera .experience-row .credit-title{font-weight:700}
 .camera .current h2{text-wrap:balance}

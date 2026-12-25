@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#080d20">
   <title>Isaac Callender-Barlow — Video Editor</title>
   <meta name="description" content="Film, music and advertising edited by Isaac Callender-Barlow. Watch the showreel and explore selected work, credits and contact details.">
-  <link rel="icon" href="favicon.svg?v=studio-6" type="image/svg+xml">
+  <link rel="icon" href="favicon.svg?v=studio-7" type="image/svg+xml">
   <script>
     // Only cue the opening titles on an actual visit to the first shot.
     if ((!location.hash || location.hash === '#top') &&
@@ -23,25 +23,31 @@
           crossOrigin:'anonymous',href:'assets/fonts/'+family+'.woff2'});
         document.head.append(hint);
       }
+      // Fetch the reel once. Decode from a blob off the main thread where supported.
+      if(window.createImageBitmap){
+        window.filmSheet=fetch('assets/reel-atlas.webp?v=studio-7',{priority:'high'})
+          .then(r=>r.ok?r.blob():null).catch(()=>null);
+      }
     }
   </script>
-  <link rel="stylesheet" href="style.css?v=studio-6">
-  <script src="content.js?v=studio-6" defer></script>
+  <link rel="stylesheet" href="style.css?v=studio-7">
+  <link rel="preload" as="image" href="assets/frames/17.jpg" fetchpriority="high">
+  <script src="content.js?v=studio-7" defer></script>
   <script>if(location.protocol==="file:"){const pack=document.createElement("script");pack.src="assets/local-frames.js";pack.async=false;window.localPack=new Promise(resolve=>pack.onload=pack.onerror=resolve);document.head.append(pack)}</script>
-  <link rel="stylesheet" href="sequence.css?v=studio-6">
-  <link rel="stylesheet" href="retro.css?v=studio-6">
-  <link rel="stylesheet" href="secrets.css?v=studio-6">
-  <link rel="stylesheet" href="editor.css?v=studio-6">
-  <script src="app.js?v=studio-6" defer></script>
-  <script src="sequence.js?v=studio-6" defer></script>
-  <script src="reel.js?v=studio-6" defer></script>
-  <script src="credits.js?v=studio-6" defer></script>
-  <script src="film.js?v=studio-6" defer></script>
-  <script src="travel.js?v=studio-6" defer></script>
-  <script src="screening.js?v=studio-6" defer></script>
-  <script src="retro.js?v=studio-6" defer></script>
-  <script src="secrets.js?v=studio-6" defer></script>
-  <script src="editor.js?v=studio-6" defer></script>
+  <link rel="stylesheet" href="sequence.css?v=studio-7">
+  <link rel="stylesheet" href="retro.css?v=studio-7">
+  <link rel="stylesheet" href="secrets.css?v=studio-7">
+  <link rel="stylesheet" href="editor.css?v=studio-7">
+  <script src="app.js?v=studio-7" defer></script>
+  <script src="sequence.js?v=studio-7" defer></script>
+  <script src="reel.js?v=studio-7" defer></script>
+  <script src="credits.js?v=studio-7" defer></script>
+  <script src="film.js?v=studio-7" defer></script>
+  <script src="travel.js?v=studio-7" defer></script>
+  <script src="screening.js?v=studio-7" defer></script>
+  <script src="retro.js?v=studio-7" defer></script>
+  <script src="secrets.js?v=studio-7" defer></script>
+  <script src="editor.js?v=studio-7" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -61,7 +67,7 @@
   <main>
     <div class="opening">
     <section class="hero" id="top">
-      <div class="film-scene" aria-hidden="true"><div class="aura"></div><img class="fallback" src="assets/film.webp?v=studio-6" alt="" fetchpriority="high"><canvas></canvas><div class="film-grip"></div></div>
+      <div class="film-scene" aria-hidden="true"><div class="aura"></div><img class="fallback" decoding="async" src="assets/film.webp?v=studio-7" alt="" fetchpriority="high"><canvas></canvas><div class="film-grip"></div></div>
       <div class="hero-intro">
         <p class="hero-role caption-type"><svg viewBox="0 0 35 22" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M2 8v6m5-9v12m5-16v20m5-14v8m5-12v16m5-13v10m5-8v6"/></svg>Video Editor</p>
         <h1 aria-label="Isaac Callender-Barlow"><span>Isaac</span> <span>Callender-</span><span>Barlow</span></h1>
@@ -113,7 +119,7 @@
         <div class="rig">
           <figure id="portrait" class="portrait">
             <div class="plate plate-one"></div><div class="plate plate-two"></div>
-            <div class="photo"><img src="assets/images/isaac-portrait.webp" alt="Isaac Callender-Barlow"><div class="grade"></div></div>
+            <div class="photo"><img loading="lazy" decoding="async" fetchpriority="low" alt="Isaac Callender-Barlow"><div class="grade"></div></div>
             <div class="guides" aria-hidden="true"><i></i><i></i><i></i><i></i><small class="caption-type"><b></b> REC</small></div>
           </figure>
         </div>

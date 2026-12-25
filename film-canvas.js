@@ -1,60 +1,88 @@
 'use strict';
 /* Loaded only when a WebGL 2 context isn't available. Rasterise the same
    ribbon into a 2D canvas with texture-mapped triangles in depth order. */
-window.filmCanvas=async function(canvas,{mesh,bend},ids){
+window.filmCanvas=async function(canvas,{mesh,bend},ids,loadSheet,ink,refresh){
   const shot=window.sequence,ctx=canvas.getContext('2d',{alpha:true});
   const {clamp,mix}=shot;
-  const W=480,H=343;
-  const image=async (key,url)=>{
+  const W=360,H=257;
+  const image=async (key,url,priority='high')=>{
     const img=new Image();
+    img.decoding='async';img.fetchPriority=priority;
     img.src=window.negative?.[key]||url;
     await img.decode();
     return img;
   };
   const brands=window.portfolio.reelMarks;
-  const frames=await Promise.all(ids.map(id=>image(id,'assets/frames/'+id+'.jpg')));
-  const marks=await Promise.all(brands.map(key=>image(key,'assets/logos/'+key+'.svg?v=40')));
-  const face=await image('portrait',window.portfolio.portrait.src);
-  const crop=face.naturalHeight*.45*face.naturalWidth/(face.naturalHeight*.8);
-  const top=.39*(face.naturalHeight-face.naturalWidth/.8)+.275*face.naturalWidth/.8;
+  const frame=id=>image(id,'assets/frames/'+id+'.jpg');
+  const [sheet,feature,print]=await Promise.all([loadSheet().catch(()=>null),frame(ids[0]),ink.catch(()=>null)]);
+  // Keep the original photographs available when the packed texture is missing.
+  const frames=sheet?null:await Promise.all(ids.map(id=>id===ids[0]?feature:frame(id)));
+  let face,marks,commercial;
   function makeTrack(logos){
     const atlas=document.createElement('canvas');
-    atlas.width=W*(logos?marks.length+1:8);atlas.height=H;
+    atlas.width=W*(logos?brands.length+1:ids.length);atlas.height=H;
     const pen=atlas.getContext('2d');
-    const edge=pen.createLinearGradient(0,0,0,H);
+    // A complete track stays under 4096 pixels including the portrait.
+    pen.scale(W/480,H/343);
+    const edge=pen.createLinearGradient(0,0,0,343);
     for(const [k,v] of [[0,'#b4c1ff'],[.013,'#3b4193'],[.11,'#161934'],[.5,'#0b1026'],[.9,'#191939'],[.986,'#3e368d'],[1,'#928aff']])edge.addColorStop(k,v);
     for(let i=0;i<atlas.width/W;i++){
-      pen.save();pen.translate(i*W,0);
-      pen.fillStyle=edge;pen.fillRect(0,0,W,H);
-      pen.fillStyle='#aaa9ff';pen.font='600 9px Outfit, sans-serif';
-      pen.fillText('ICB     35MM                 '+(i+1)+' A                     VISION   500T',14,11);
-      pen.fillText('0'+(i+1)+'  ▸                    ICB      52   19                      ▸',14,H-3);
-      for(let j=0;j<10;j++)for(const y of [15,H-31]){
-        pen.fillStyle='#b3b6ff9e';pen.fillRect(j*W/10+10,y-1,28,18);
-        pen.clearRect(j*W/10+11,y,26,16);
+      pen.save();pen.translate(i*480,0);
+      pen.fillStyle=edge;pen.fillRect(0,0,480,343);
+      if(print){
+        pen.globalCompositeOperation='screen';
+        pen.drawImage(print,(i%8)*512,0,512,20,0,0,480,16);
+        pen.drawImage(print,(i%8)*512,44,512,20,0,327,480,16);
+        pen.globalCompositeOperation='source-over';
+      }
+      for(let j=0;j<10;j++)for(const y of [15,312]){
+        pen.fillStyle='#b3b6ff9e';pen.fillRect(j*48+10,y-1,28,18);
+        pen.clearRect(j*48+11,y,26,16);
       }
       pen.save();pen.translate(7,40);
-      const w=W-14,h=H-80;
-      if(!logos)pen.drawImage(frames[i],0,0,w,h);
-      else if(!i){
-        pen.filter='grayscale(1) contrast(1.1)';
-        pen.drawImage(face,0,top,face.naturalWidth,crop,0,0,w,h);
+      const w=466,h=263;
+      if(logos){pen.fillStyle='#101731';pen.fillRect(0,0,w,h)}
+      if(logos&&!i){
+        if(face){
+          const crop=.45*face.naturalWidth/.8;
+          const top=.39*(face.naturalHeight-face.naturalWidth/.8)+.275*face.naturalWidth/.8;
+          pen.filter='grayscale(1) contrast(1.1)';
+          pen.drawImage(face,0,top,face.naturalWidth,crop,0,0,w,h);
+        }
+      }else if(!logos&&ids[i]===ids[0]){
+        pen.drawImage(feature,0,0,w,h);
+      }else if(sheet){
+        const tile=logos?i+5:i-(i<4?1:2);
+        if(logos)pen.globalCompositeOperation='screen';
+        pen.drawImage(sheet,(tile%4)*704,Math.floor(tile/4)*396,704,396,0,0,w,h);
+      }else if(!logos){
+        pen.drawImage(frames[i],0,0,w,h);
       }else{
         const logo=marks[(i-1)%marks.length],aspect=logo.naturalWidth/logo.naturalHeight;
         const l=Math.min(w*.58,aspect*h*.5);
-        pen.fillStyle='#101731';pen.fillRect(0,0,w,h);
         pen.filter='brightness(0) invert(1)';
         pen.drawImage(logo,(w-l)/2,(h-l/aspect)/2,l,l/aspect);
       }
       pen.restore();
-      const light=pen.createLinearGradient(0,0,W,H);
+      const light=pen.createLinearGradient(0,0,480,343);
       light.addColorStop(0,'#eee1');light.addColorStop(.4,'#0001');light.addColorStop(1,'#0004');
       pen.globalCompositeOperation='source-atop';
-      pen.fillStyle=light;pen.fillRect(0,0,W,H);pen.restore();
+      pen.fillStyle=light;pen.fillRect(0,0,480,343);pen.restore();
     }
     return ctx.createPattern(atlas,'repeat-x');
   }
-  const film=makeTrack(false),commercial=makeTrack(true);
+  const film=makeTrack(false);
+  async function prepare(){
+    try{
+      face=await image('portrait',window.portfolio.portrait.src,'low').catch(()=>null);
+      if(!sheet)marks=await Promise.all(brands.map(key=>image(key,'assets/logos/'+key+'.svg?v=40','low')));
+      commercial=makeTrack(true);
+      refresh();
+    }catch{/* The brand directory remains available without the preview. */}
+    finally{sheet?.close?.();print?.close?.()}
+  }
+  if(window.requestIdleCallback&&!window.commercial.field.active)requestIdleCallback(prepare,{timeout:1100});
+  else setTimeout(prepare,0);
   // Two triangles per interval let the top and lower edges move independently.
   function panel(a,b,c,d,u,v){
     const s=v-u;
@@ -96,7 +124,7 @@ window.filmCanvas=async function(canvas,{mesh,bend},ids){
       return [x0+(tx*cos(roll)-ty*sin(roll))*kx/w,y0-(tx*sin(roll)+ty*cos(roll)+wave*10)*ky/w,z];
     }
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,width,height);
-    if(fade>=1)return;
+    if(fade>=1||(client&&!commercial))return;
     if(flat<1){
       if(!client)bend(shot.straight);
       const spans=[];
@@ -126,7 +154,7 @@ window.filmCanvas=async function(canvas,{mesh,bend},ids){
     }
     if(!client&&flat>0){
       const w=349.725*kx/(1-166/1320),h=w*9/16;
-      ctx.globalAlpha=flat*(1-fade);ctx.drawImage(frames[0],x0-w/2,y0-h/2,w,h);
+      ctx.globalAlpha=flat*(1-fade);ctx.drawImage(feature,x0-w/2,y0-h/2,w,h);
     }
     ctx.globalAlpha=1;
   };

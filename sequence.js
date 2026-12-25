@@ -86,6 +86,7 @@
   }
   function readType(y){
     if(y===lastTypes||!camera.active)return;
+    if(y<camera.handoff&&lastTypes!==undefined&&lastTypes<camera.handoff)return;
     lastTypes=y;
     for(const {el,prop,start,end} of cues)set(el,prop,ease(start,end,y));
   }
@@ -111,7 +112,7 @@
     const reveal=t===1?1:ease(.777,.944,t)*ramp(34,94,available);
     const naturalEnd=duration-actual+headEdge;
     const headEnd=cap(naturalEnd-lead-24*(1-reveal),frameTop-edgeGap,4);
-    set(workHead,'--head-y',(headEnd-naturalEnd).toFixed(2)+'px');
+    set(workHead,'--head-y',reveal?(headEnd-naturalEnd).toFixed(2)+'px':'0px');
     set(workHead,'--cue',reveal);
     set(work,'--listing',listing?ease(.875,.955,t):1);
     set(work,'--lead-gap',lead.toFixed(2)+'px');
@@ -125,8 +126,10 @@
   let vw,vh,cx,cy,base,duration,height,finalX,finalY,finalW;
   let prev=-1, ready=false, resizing=0, requestFrame=()=>{},marks;
   const camera=window.sequence={progress:0,projection:[0,0,1,1],mask:[.09,.26,.67,.89],active:false,layout:0,
-    connect(fn){requestFrame=fn;ready=true;measure();window.dispatchEvent(new Event('camera-ready'))},
-    reset(){ready=false;measure()},ramp,clamp,mix,set,cap,ease,zoom};
+    // Settle the pin and chapter positions before the first texture arrives.
+    reserve(fn){requestFrame=fn;ready=true;measure()},
+    connect(fn){requestFrame=fn;fn();window.dispatchEvent(new Event('camera-ready'))},
+    reset(){ready=false;requestFrame=()=>{};measure()},ramp,clamp,mix,set,cap,ease,zoom};
   function measure(){
     resizing=0;
     const active=ready && !reduced.matches;
@@ -162,6 +165,7 @@
       scrollTo({top,behavior:'instant'});
     }
     marks=stops;
+    window.measurePortfolio?.();
     camera.layout++;
     project();requestFrame();
   }
@@ -220,6 +224,7 @@
     const opening=mix(original,Math.max(original,mid),center);
     const cover=Math.max(vw,vh*16/9)*1.018;
     const frame=zoom(zoom(opening,cover,enlarge),finalW,land);
+    camera.frame=[x,y,frame];
     const scale=frame*(1-166/1320)/349.725;
     camera.projection=[x/vw*2-1,1-y/height*2,scale*2/vw,scale*2/height];
     camera.straight=ease(.078,.492,t);
@@ -235,7 +240,7 @@
     set(nav,'--nav-tone',mix(.14,.93,ramp(.69,.88,t)));
     set(work,'--gather',ease(.746,.946,t));
     set(work,'--bend-weight',ramp(.966,1,t));
-    const over=t>=1 ? 0 : Math.max(0,frame-finalW);
+    const over=t<.746||t>=1 ? 0 : Math.max(0,frame-finalW);
     set(work,'--push',(over*.53).toFixed(2)+'px');
     openingType(t,docking,cap(Math.max(0,duration-actual-docking),240,38),actual,
       y-height+vh-frame*9/32,land);
@@ -247,14 +252,23 @@
   camera.project=project;
   const invalidate=()=>{if(!resizing)resizing=requestAnimationFrame(measure)};
   camera.invalidate=invalidate;
-  window.addEventListener('resize',invalidate);
-  new ResizeObserver(invalidate).observe(hero);
-  new ResizeObserver(invalidate).observe(grid);
-  new ResizeObserver(invalidate).observe($('.current'));
+  // Toolbar motion on a phone can send a resize on every scroll tick.
+  // CSS uses svh. A real width change or rotation still measures immediately.
+  const coarse=matchMedia('(pointer:coarse)');
+  let lastWidth=innerWidth,resizeTimer=0;
+  window.addEventListener('resize',()=>{
+    clearTimeout(resizeTimer);
+    if(coarse.matches&&innerWidth===lastWidth){
+      resizeTimer=setTimeout(invalidate,160);
+    }else{
+      lastWidth=innerWidth;invalidate();
+    }
+  });
+  const observer=new ResizeObserver(invalidate);
+  for(const el of [hero,grid,...chapters])observer.observe(el);
   new MutationObserver(invalidate).observe(root,{attributes:true,attributeFilter:['data-theme']});
   reduced.addEventListener('change',invalidate);
   document.fonts.ready.then(invalidate);
-  measure();
 })();
 
 /* Reel momentum. Express distance in pictures, so reel speed follows the

@@ -11,6 +11,7 @@
    const frame=document.createElement('span'),img=new Image(),caption=document.createElement('span');
    const index=document.createElement('b');
    frame.className='take-frame';
+   img.fetchPriority='low';img.loading='lazy';
    img.src=row.querySelector('img')?.src || 'assets/logos/tbpc-stacked-white.png';
    img.alt='';img.decoding='async';
    index.textContent=String(i+1).padStart(2,'0');
@@ -81,6 +82,7 @@
  function update(scroll){
    if(!seq.active){cancel();if(grade.inert)grade.inert=false;window.gradePrint(0);return}
    if(prev===scroll)return;
+   if(prev!==null&&scroll<bioTop-h&&prev<bioTop-h&&!started)return;
    prev=scroll;
    const slot=stageY+scroll;
    const rotation=mobile?1:ease(turnStart,turnEnd,scroll);

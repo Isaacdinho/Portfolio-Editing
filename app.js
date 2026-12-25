@@ -61,7 +61,7 @@ function createPlayer(container, video, title, autoplay=false) {
   const icon = id => '<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
   const pad = n => String(n).padStart(2,'0');
   const photo = $('.photo img');
-  photo.src = data.portrait.src; photo.alt = data.portrait.alt;
+  photo.alt = data.portrait.alt;
 
   // The portfolio grid has a different order to the chronological credits.
   const order=['ab-studios','aff-productions','red-bull','dj-ag','hillary','complete-fertility','hsdc-tournament'];
@@ -75,7 +75,7 @@ function createPlayer(container, video, title, autoplay=false) {
       <button class="project-button" type="button" data-project="${esc(p.id)}" aria-label="View ${esc(p.title)}">
         <span class="project-number caption-type">${pad(i+1)}</span>
         <span class="project-card">
-          <span class="project-media"><img src="${esc(cover(p))}" alt="" decoding="async"></span>
+          <span class="project-media"><img ${i?'data-src':'src'}="${esc(cover(p))}" alt="" decoding="async" ${i?'loading="lazy" fetchpriority="low"':'fetchpriority="high"'}></span>
           <span class="project-open">${icon(p.channel||p.video?.embed===false?'ne':'play')}</span>
         </span>
         <span class="project-caption">
@@ -96,7 +96,7 @@ function createPlayer(container, video, title, autoplay=false) {
     layoutAnimations.clear();
     $$('.views button').forEach(b=>b.setAttribute('aria-pressed',b===btn));
     grid.classList.toggle('list',btn.dataset.view==='list');
-    draw();
+    measurePortfolio();draw();
     window.sequence?.invalidate();
     if(!animate)return;
     const ends=tiles.map(el=>el.getBoundingClientRect());
@@ -245,6 +245,25 @@ function createPlayer(container, video, title, autoplay=false) {
   const grade=$('#grade');
   const colour=photo.cloneNode();
   colour.className='colour-pass';colour.alt='';photo.after(colour);
+  // Before the pinned layout settles, even lazy gallery pictures can be
+  // considered nearby. Give the first shot the network until it is drawn
+  // or the visitor starts navigating. Keep direct links immediate.
+  let laterTimer;
+  function loadLater(){
+    clearTimeout(laterTimer);
+    removeEventListener('camera-ready',loadLater);
+    removeEventListener('scroll',loadLater);
+    for(const img of grid.querySelectorAll('img[data-src]')){
+      img.src=img.dataset.src;delete img.dataset.src;
+    }
+    photo.src=colour.src=data.portrait.src;
+  }
+  if(scrollY>0||(location.hash&&location.hash!=='#top')||motion.matches)loadLater();
+  else{
+    addEventListener('camera-ready',loadLater,{once:true});
+    addEventListener('scroll',loadLater,{once:true,passive:true});
+    laterTimer=setTimeout(loadLater,3200);
+  }
   const print=$('.portrait');
   let manualGrade=false;
   const paintGrade=(wipe=false)=>{
@@ -328,55 +347,81 @@ function createPlayer(container, video, title, autoplay=false) {
   follow(slate,slate,30);
   $$('.project-button').forEach(btn=>follow(btn,btn,13));
   $$('.experience-row').forEach(row=>follow(row,row,20));
-  const items=$$('.project, .rig, .slate-wrap, .client-rail');
   const projects=$$('.project');
+  const items=[...projects,...$$('.rig,.slate-wrap,.client-rail')];
   const links=$$('.mast a[href^="#"]');
   const sections=$$('#work,#brands,#about,#experience,#contact');
-  let raf=0;
+  const position=$('.mast .position');
   const clamp=n=>Math.min(1,Math.max(0,n));
+  let raf=0,metrics,activeId,lastDraw;
+  // A chapter's natural position is constant between layout changes. Avoid
+  // forcing style and layout between every card and every navigation update.
+  function measurePortfolio(){
+    const box=el=>{
+      let x=0,y=0;
+      for(let node=el;node;node=node.offsetParent){x+=node.offsetLeft;y+=node.offsetTop}
+      return {el,x,y,w:el.offsetWidth,h:el.offsetHeight};
+    };
+    const vh=innerHeight;
+    metrics={vh,vw:innerWidth,bar:position.clientWidth,
+      range:Math.max(1,document.documentElement.scrollHeight-vh),
+      chapters:sections.map(box),boxes:items.map(box)};
+    lastDraw=undefined;
+  }
   function draw(){
     raf=0;
-    mast.classList.toggle('compact',scrollY>48);
-    const vh=innerHeight;
-    const fraction=clamp(scrollY/Math.max(1,document.documentElement.scrollHeight-vh));
-    mast.style.setProperty('--page',fraction.toFixed(5));
-    let id='';
-    for(const el of sections)if(el.getBoundingClientRect().top<vh*.45)id=el.id;
-    for(const a of links){
-      if(a.hash==='#'+id)a.setAttribute('aria-current','location');
-      else a.removeAttribute('aria-current');
-    }
+    if(!metrics)measurePortfolio();
+    const y=window.scrollY;
+    if(lastDraw===y)return;
+    lastDraw=y;
+    const {vw,vh,bar,range,chapters,boxes}=metrics;
     const camera=window.sequence;
     const arc=camera?.active&&!grid.classList.contains('list');
-    for(const el of items){
-      const r=el.getBoundingClientRect();
-      if(r.bottom<-100||r.top>vh+100)continue;
-      if(arc&&projects.includes(el)){
-        // The gate stays flat under the viewer's eye. Both edges roll away
-        // on the same vertical arc, like a strip passing between two rollers.
-        const radius=Math.min(vh*.42,r.height*.83);
-        const below=camera.ramp(vh-radius,vh+12,r.top);
-        const above=1-camera.ramp(-r.height*.8,Math.min(108,vh*.12),r.top);
-        const depth=below+above, side=(r.left+r.width*.5)/innerWidth-.5;
+    if(mast.classList.contains('compact')!==(y>48))mast.classList.toggle('compact',y>48);
+    const fraction=clamp(y/range);
+    position.style.setProperty('--page',fraction.toFixed(5));
+    position.style.setProperty('--dot',Math.max(4,Math.min(bar-4,bar*fraction)).toFixed(2)+'px');
+    let id='';
+    for(const c of chapters)if(c.y-y<vh*.45)id=c.el.id;
+    if(activeId!==id){
+      activeId=id;
+      for(const a of links){
+        if(a.hash==='#'+id)a.setAttribute('aria-current','location');
+        else a.removeAttribute('aria-current');
+      }
+    }
+    if(camera?.active&&y<camera.handoff*.742)return;
+    for(const {el,x,y:top,w,h} of boxes){
+      if(!h)continue;
+      const item=projects.includes(el);
+      if(camera?.active&&(!arc&&item||!item&&!el.classList.contains('rig')))continue;
+      const t=top-y,b=t+h;
+      if(b<-110||t>vh+110)continue;
+      if(arc&&item){
+        const radius=Math.min(vh*.42,h*.83);
+        const below=camera.ramp(vh-radius,vh+12,t);
+        const above=1-camera.ramp(-h*.8,Math.min(108,vh*.12),t);
+        const depth=below+above, side=(x+w*.5)/vw-.5;
         camera.set(el,'--roll-away',above-below);
         camera.set(el,'--bank',side*depth);
         camera.set(el,'--recede',depth);
-        // The lower caption follows the print over the edge. Keep the
-        // first one on its own path until the opening frame has landed.
-        if(el!==projects[0])camera.set(el,'--caption-in',camera.ease(vh+Math.min(105,.31*r.height),vh-8,r.bottom));
+        if(el!==projects[0])camera.set(el,'--caption-in',camera.ease(vh+Math.min(105,.31*h),vh-8,b));
         continue;
       }
-      const enter=motion.matches?0:Math.pow(1-clamp((vh-r.top)/Math.min(vh*.5,r.height)),2);
-      const center=motion.matches?0:clamp((vh-r.top)/(vh+r.height))-.5;
-      el.style.setProperty('--enter',enter.toFixed(4));
+      const enter=motion.matches?0:Math.pow(1-clamp((vh-t)/Math.min(vh*.5,h)),2);
+      const center=motion.matches?0:clamp((vh-t)/(vh+h))-.5;
+      if(!camera?.active)el.style.setProperty('--enter',enter.toFixed(4));
       el.style.setProperty('--center',center.toFixed(4));
     }
   }
   window.drawPortfolio=draw;
+  window.measurePortfolio=()=>{measurePortfolio();draw()};
   function request(){if(!raf)raf=requestAnimationFrame(draw)}
   window.addEventListener('scroll',request,{passive:true});
-  window.addEventListener('resize',request);
-  motion.addEventListener('change',request);
-  document.fonts.ready.then(request);
-  draw();
+  // With the camera disabled, keep a usable static layout as well.
+  const refresh=()=>{if(!window.sequence){metrics=null;request()}};
+  window.addEventListener('resize',refresh);
+  motion.addEventListener('change',refresh);
+  document.fonts.ready.then(refresh);
+  addEventListener('DOMContentLoaded',refresh,{once:true});
 })();
